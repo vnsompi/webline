@@ -1,0 +1,34 @@
+# Webline Shop API
+
+API e-commerce en Django REST Framework avec JWT, catalogue, panier, commandes et paiement Stripe.
+
+## Démarrage local
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Documentation interactive: `http://127.0.0.1:8000/docs/` (Swagger) ou `/redoc/`.
+
+## Endpoints principaux
+
+- `POST /api/auth/register/`, `POST /api/auth/token/`, `POST /api/auth/token/refresh/`
+- `GET /api/categories/`
+- `GET /api/products/` avec `search`, `category`, `category__slug`, `ordering`, `price` et `rating`
+- `GET /api/cart/`, `POST /api/cart/`, `PATCH/DELETE /api/cart/{item_id}/`
+- `POST /api/orders/checkout/`, `GET /api/orders/`, `POST /api/orders/{id}/pay/`
+- `POST /api/payments/webhook/`
+- `GET/POST /api/reviews/`, `GET/POST /api/favorites/`, `GET/POST /api/returns/`
+
+Le checkout vérifie le stock et calcule `subtotal + shipping + tax`. Stripe crée un PaymentIntent; le webhook `payment_intent.succeeded` confirme la commande et diminue le stock de façon transactionnelle.
+
+## Render
+
+Le fichier `render.yaml` décrit le service Docker et PostgreSQL. Dans Render, crée un Blueprint depuis ce dépôt, puis renseigne `ALLOWED_HOSTS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et `CORS_ALLOWED_ORIGINS`. Configure Stripe pour appeler `https://<domaine-render>/api/payments/webhook/`.
