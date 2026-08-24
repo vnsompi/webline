@@ -31,4 +31,4 @@ Le checkout vérifie le stock et calcule `subtotal + shipping + tax`. Stripe cr�
 
 ## Render
 
-Le fichier `render.yaml` décrit le service Docker et PostgreSQL. Dans Render, crée un Blueprint depuis ce dépôt, puis renseigne `ALLOWED_HOSTS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et `CORS_ALLOWED_ORIGINS`. Configure Stripe pour appeler `https://<domaine-render>/api/payments/webhook/`.
+Le fichier `../render.yaml` décrit le service Docker et PostgreSQL depuis la racine du dépôt. Dans Render, crée un Blueprint depuis `vnsompi/webline`, puis renseigne `ALLOWED_HOSTS` (par exemple `webline-shop-api.onrender.com`), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CORS_ALLOWED_ORIGINS` et `CSRF_TRUSTED_ORIGINS`. Configure Stripe pour appeler `https://<domaine-render>/api/payments/webhook/`.
