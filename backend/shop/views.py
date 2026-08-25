@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import F
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated, SAFE_METHODS
 from rest_framework.response import Response
 from .models import Category, Product, Cart, CartItem, Order, OrderItem, Review, Favorite, ReturnRequest
 from .serializers import RegisterSerializer, CategorySerializer, ProductSerializer, CartSerializer, CartItemSerializer, OrderSerializer, ReviewSerializer, FavoriteSerializer, ReturnRequestSerializer
@@ -30,12 +30,17 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CategorySerializer
 
 
-class ProductViewSet(viewsets.ReadOnlyModelViewSet):
+class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.filter(is_active=True).select_related("category").order_by("-created_at")
     serializer_class = ProductSerializer
     filterset_fields = ("category", "category__slug", "price", "rating", "is_active")
     search_fields = ("name", "description", "category__name")
     ordering_fields = ("price", "rating", "created_at", "name")
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
 
 
 class CartViewSet(viewsets.ViewSet):

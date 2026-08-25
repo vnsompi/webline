@@ -24,6 +24,7 @@ Pour activer Stripe en local, ajoute une clé secrète de test dans `backend/.en
 - `POST /api/auth/register/`, `POST /api/auth/token/`, `POST /api/auth/token/refresh/`
 - `GET /api/categories/`
 - `GET /api/products/` avec `search`, `category`, `category__slug`, `ordering`, `price` et `rating`
+- `POST/PUT/PATCH/DELETE /api/products/` sont réservés aux utilisateurs administrateurs (`is_staff=True`)
 - `GET /api/cart/`, `POST /api/cart/`, `PATCH/DELETE /api/cart/{item_id}/`
 - `POST /api/orders/checkout/`, `GET /api/orders/`, `POST /api/orders/{id}/pay/`
 - `POST /api/payments/webhook/`
