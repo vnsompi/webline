@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
+import { loadStripe } from '@stripe/stripe-js'
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Heart, Search, ShoppingBag, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react'
 import './styles.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
+const STRIPE_PUBLISHABLE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || ''
+const stripePromise = STRIPE_PUBLISHABLE_KEY ? loadStripe(STRIPE_PUBLISHABLE_KEY) : null
 
 const demoProducts = [
   { id: 1, name: 'SilkSculpt Serum', category_name: 'Skin Care', price: '35.00', rating: '4.9', stock: 12, image_url: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=700&q=85', discount: 50 },
@@ -31,6 +35,8 @@ function App() {
   const [favorites, setFavorites] = useState([])
   const [cartOpen, setCartOpen] = useState(false)
   const [apiOnline, setApiOnline] = useState(false)
+  const [paymentSecret, setPaymentSecret] = useState('')
+  const [paymentMessage, setPaymentMessage] = useState('')
   const [currentPage, setCurrentPage] = useState('shop')
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('signin')
@@ -63,6 +69,22 @@ function App() {
   }
   const openAuth = (mode = 'signin') => { setAuthMode(mode); setAuthOpen(true) }
   const signOut = () => { localStorage.removeItem('webline_access'); localStorage.removeItem('webline_refresh'); localStorage.removeItem('webline_user'); setUser(null) }
+  const startPayment = async () => {
+    if (!user) { setCartOpen(false); openAuth('signin'); return }
+    const access = localStorage.getItem('webline_access')
+    if (!access) { setCartOpen(false); openAuth('signin'); return }
+    if (!STRIPE_PUBLISHABLE_KEY) { setPaymentMessage('Stripe n’est pas configuré côté frontend. Ajoute VITE_STRIPE_PUBLISHABLE_KEY dans front_end/.env.'); return }
+    setPaymentMessage('Création de la commande...')
+    try {
+      const checkout = await fetch(`${API_URL}/orders/checkout/`, { method: 'POST', headers: { Authorization: `Bearer ${access}` } })
+      const order = await checkout.json()
+      if (!checkout.ok) throw new Error(order.detail || 'Impossible de créer la commande.')
+      const payment = await fetch(`${API_URL}/orders/${order.id}/pay/`, { method: 'POST', headers: { Authorization: `Bearer ${access}` } })
+      const paymentData = await payment.json()
+      if (!payment.ok) throw new Error(paymentData.detail || 'Impossible de démarrer le paiement Stripe.')
+      setPaymentSecret(paymentData.client_secret); setPaymentMessage('')
+    } catch (error) { setPaymentMessage(error.message) }
+  }
 
   return <div className="app-shell">
     <div className="topbar"><span>Call Us : +123-456-789</span><span>Sign up and GET <b>20% OFF</b> for your first order. <button className="topbar-link" onClick={() => openAuth('signup')}>Sign up now</button></span><span className="socials">● ◉ ◎ ○</span></div>
@@ -79,7 +101,8 @@ function App() {
       {currentPage !== 'home' && <section id="about" className="benefits"><Benefit icon="◈" title="Free Shipping" copy="Free shipping for order above $50" /><Benefit icon="▱" title="Flexible Payment" copy="Multiple secure payment options" /><Benefit icon="♧" title="24×7 Support" copy="We support online all days." /></section>}
     </main>
     {selected && <ProductModal product={selected} onClose={() => setSelected(null)} onAdd={() => { addToCart(selected); setCartOpen(true); setSelected(null) }} />}
-    {cartOpen && <CartDrawer cart={cart} total={cartTotal} onClose={() => setCartOpen(false)} onRemove={(id) => setCart(cart.filter((item) => item.id !== id))} onCheckout={() => alert('Connecte-toi pour finaliser le paiement Stripe.')} />}
+    {cartOpen && <CartDrawer cart={cart} total={cartTotal} onClose={() => setCartOpen(false)} onRemove={(id) => setCart(cart.filter((item) => item.id !== id))} onCheckout={startPayment} message={paymentMessage} />}
+    {paymentSecret && stripePromise && <Elements stripe={stripePromise} options={{ clientSecret: paymentSecret }}><PaymentModal onClose={() => { setPaymentSecret(''); setPaymentMessage('') }} onSuccess={() => { setPaymentSecret(''); setCart([]); setPaymentMessage('Paiement confirmé.') }} /></Elements>}
     {authOpen && <AuthModal mode={authMode} user={user} onModeChange={setAuthMode} onClose={() => setAuthOpen(false)} onSuccess={(nextUser) => { setUser(nextUser); setAuthOpen(false) }} onSignOut={signOut} />}
     <div className={`api-status ${apiOnline ? 'online' : ''}`}><span />{apiOnline ? 'API connectée' : 'Mode démo'}</div>
   </div>
@@ -97,7 +120,12 @@ function InfoPage({ page, onShop }) {
   return <section className="info-page"><div className="info-copy"><p className="eyebrow">{content.eyebrow}</p><h1>{content.title}</h1><p>{content.text}</p><button className="primary-button" onClick={onShop}>{content.button} <ArrowRight size={17} /></button></div><div className="info-image"><img src="https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?auto=format&fit=crop&w=1200&q=85" alt="Beauty products and flowers" /></div></section>
 }
 function ProductModal({ product, onClose, onAdd }) { return <div className="modal-backdrop" onClick={onClose}><div className="product-modal" onClick={(event) => event.stopPropagation()}><button className="close" onClick={onClose}><X size={20} /></button><img src={product.image_url} alt={product.name} /><div><p className="eyebrow">{product.category_name || 'Beauty'}</p><h2>{product.name}</h2><div className="modal-rating">★ {product.rating} <span>In stock: {product.stock}</span></div><p className="modal-description">A carefully selected beauty essential created for a soft, luminous daily ritual. Lightweight, considered and made to feel good on your skin.</p><strong className="modal-price">${Number(product.price).toFixed(2)}</strong><button className="primary-button" onClick={onAdd}>Add to bag <ArrowRight size={17} /></button></div></div></div> }
-function CartDrawer({ cart, total, onClose, onRemove, onCheckout }) { return <div className="drawer-backdrop" onClick={onClose}><aside className="cart-drawer" onClick={(event) => event.stopPropagation()}><div className="drawer-head"><h2>Your Bag <span>{cart.length}</span></h2><button onClick={onClose}><X /></button></div>{cart.length ? <><div className="cart-items">{cart.map((item) => <div className="cart-item" key={item.id}><img src={item.image_url} alt="" /><div><strong>{item.name}</strong><span>Qty {item.quantity}</span><b>${(Number(item.price) * item.quantity).toFixed(2)}</b></div><button onClick={() => onRemove(item.id)}><X size={15} /></button></div>)}</div><div className="drawer-total"><span>Subtotal</span><strong>${total.toFixed(2)}</strong></div><button className="primary-button checkout" onClick={onCheckout}>Checkout with Stripe <ArrowRight size={17} /></button></> : <div className="empty-cart"><ShoppingBag size={30} /><p>Your bag is empty.</p></div>}</aside></div> }
+function CartDrawer({ cart, total, onClose, onRemove, onCheckout, message }) { return <div className="drawer-backdrop" onClick={onClose}><aside className="cart-drawer" onClick={(event) => event.stopPropagation()}><div className="drawer-head"><h2>Your Bag <span>{cart.length}</span></h2><button onClick={onClose}><X /></button></div>{cart.length ? <><div className="cart-items">{cart.map((item) => <div className="cart-item" key={item.id}><img src={item.image_url} alt="" /><div><strong>{item.name}</strong><span>Qty {item.quantity}</span><b>${(Number(item.price) * item.quantity).toFixed(2)}</b></div><button onClick={() => onRemove(item.id)}><X size={15} /></button></div>)}</div><div className="drawer-total"><span>Subtotal</span><strong>${total.toFixed(2)}</strong></div>{message && <p className="payment-message">{message}</p>}<button className="primary-button checkout" onClick={onCheckout}>Checkout with Stripe <ArrowRight size={17} /></button></> : <div className="empty-cart"><ShoppingBag size={30} /><p>Your bag is empty.</p></div>}</aside></div> }
+function PaymentModal({ onClose, onSuccess }) {
+  const stripe = useStripe(); const elements = useElements(); const [message, setMessage] = useState(''); const [loading, setLoading] = useState(false)
+  const submit = async (event) => { event.preventDefault(); if (!stripe || !elements) return; setLoading(true); const result = await stripe.confirmPayment({ elements, redirect: 'if_required' }); if (result.error) setMessage(result.error.message); else onSuccess(); setLoading(false) }
+  return <div className="modal-backdrop"><div className="payment-modal"><button className="close" onClick={onClose}><X size={20} /></button><p className="eyebrow">SECURE CHECKOUT</p><h2>Complete your payment</h2><form onSubmit={submit}><PaymentElement />{message && <p className="payment-message">{message}</p>}<button className="primary-button auth-submit" disabled={!stripe || loading}>{loading ? 'Processing...' : 'Pay securely'} <ArrowRight size={16} /></button></form></div></div>
+}
 function AuthModal({ mode, user, onModeChange, onClose, onSuccess, onSignOut }) {
   const [form, setForm] = useState({ username: '', email: '', password: '' })
   const [message, setMessage] = useState('')

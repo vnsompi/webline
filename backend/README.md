@@ -17,6 +17,8 @@ python manage.py runserver
 
 Documentation interactive: `http://127.0.0.1:8000/docs/` (Swagger) ou `/redoc/`.
 
+Pour activer Stripe en local, ajoute une clé secrète de test dans `backend/.env` avec `STRIPE_SECRET_KEY=sk_test_...`. Le frontend doit aussi recevoir la clé publique dans `front_end/.env` avec `VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...`, puis Vite doit être redémarré. Utilise les cartes de test Stripe, jamais une clé live en développement.
+
 ## Endpoints principaux
 
 - `POST /api/auth/register/`, `POST /api/auth/token/`, `POST /api/auth/token/refresh/`

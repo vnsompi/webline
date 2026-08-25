@@ -115,7 +115,10 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         if not settings.STRIPE_SECRET_KEY:
             return Response({"detail": "Stripe n'est pas configuré."}, status=503)
         stripe.api_key = settings.STRIPE_SECRET_KEY
-        intent = stripe.PaymentIntent.create(amount=int(order.total * 100), currency="eur", metadata={"order_id": str(order.id)})
+        try:
+            intent = stripe.PaymentIntent.create(amount=int(order.total * 100), currency="eur", metadata={"order_id": str(order.id)})
+        except stripe.error.StripeError as error:
+            return Response({"detail": f"Stripe a refusé la transaction: {error.user_message or str(error)}"}, status=502)
         order.stripe_payment_intent_id = intent.id
         order.save(update_fields=["stripe_payment_intent_id"])
         return Response({"order_id": order.id, "client_secret": intent.client_secret, "payment_intent_id": intent.id})
