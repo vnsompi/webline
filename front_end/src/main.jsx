@@ -76,6 +76,8 @@ function App() {
     if (!STRIPE_PUBLISHABLE_KEY) { setPaymentMessage('Stripe n’est pas configuré côté frontend. Ajoute VITE_STRIPE_PUBLISHABLE_KEY dans front_end/.env.'); return }
     setPaymentMessage('Création de la commande...')
     try {
+      const syncResponses = await Promise.all(cart.map((item) => fetch(`${API_URL}/cart/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` }, body: JSON.stringify({ product_id: item.id, quantity: item.quantity }) })))
+      if (syncResponses.some((response) => !response.ok)) throw new Error('Impossible de synchroniser le panier avec le serveur.')
       const checkout = await fetch(`${API_URL}/orders/checkout/`, { method: 'POST', headers: { Authorization: `Bearer ${access}` } })
       const order = await checkout.json()
       if (!checkout.ok) throw new Error(order.detail || 'Impossible de créer la commande.')

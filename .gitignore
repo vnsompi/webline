@@ -6,3 +6,5 @@ backend/.env
 backend/db.sqlite3
 backend/staticfiles/
 backend/media/
+front_end/node_modules/
+front_end/dist/
