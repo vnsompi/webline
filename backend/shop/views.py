@@ -1,5 +1,7 @@
-import stripe
+import logging
 from decimal import Decimal
+
+import stripe
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
@@ -26,9 +28,14 @@ class RegisterViewSet(viewsets.GenericViewSet):
         return Response({"id": user.id, "username": user.username, "email": user.email}, status=status.HTTP_201_CREATED)
 
 
-class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
+class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all().order_by("name")
     serializer_class = CategorySerializer
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
 
 
 class ProductViewSet(viewsets.ModelViewSet):
@@ -130,10 +137,11 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({"order_id": order.id, "client_secret": intent.client_secret, "payment_intent_id": intent.id})
 
 
+logger = logging.getLogger(__name__)
+
+
 def send_order_confirmation_email(order):
     if not order.user.email:
-        return False
-    if not settings.EMAIL_HOST_USER:
         return False
 
     subject = f"Votre commande #{order.id} a bien été confirmée"
@@ -148,7 +156,8 @@ def send_order_confirmation_email(order):
     try:
         send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [order.user.email], fail_silently=False)
         return True
-    except Exception:
+    except Exception as exc:
+        logger.exception("Echec d'envoi du mail de confirmation de commande %s", order.id)
         return False
 
 

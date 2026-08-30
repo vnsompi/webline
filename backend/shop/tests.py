@@ -37,6 +37,14 @@ class ShopApiTests(APITestCase):
         response = self.client.post("/api/products/", payload, format="json")
         self.assertEqual(response.status_code, 201)
 
+    def test_admin_can_create_category(self):
+        admin = get_user_model().objects.create_user(username="admin_cat", password="strong-pass-123", is_staff=True, is_superuser=True)
+        self.client.force_authenticate(admin)
+        payload = {"name": "Cyclisme", "slug": "cyclisme", "description": "Produits pour le cyclisme"}
+        response = self.client.post("/api/categories/", payload, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Category.objects.get(slug="cyclisme").name, "Cyclisme")
+
     @override_settings(EMAIL_HOST_USER="no-reply@webline.test")
     @patch("shop.views.send_mail")
     @patch("shop.views.stripe.Webhook.construct_event")
