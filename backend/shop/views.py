@@ -2,6 +2,7 @@ import stripe
 from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F
 from rest_framework import status, viewsets
@@ -129,6 +130,28 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({"order_id": order.id, "client_secret": intent.client_secret, "payment_intent_id": intent.id})
 
 
+def send_order_confirmation_email(order):
+    if not order.user.email:
+        return False
+    if not settings.EMAIL_HOST_USER:
+        return False
+
+    subject = f"Votre commande #{order.id} a bien été confirmée"
+    message = (
+        f"Bonjour {order.user.username},\n\n"
+        f"Votre commande #{order.id} a été payée avec succès.\n"
+        f"Montant total : {order.total} EUR\n"
+        f"Statut : {order.payment_status}\n\n"
+        "Merci pour votre achat sur Webline.\n"
+        "Vous recevrez bientôt les détails de livraison."
+    )
+    try:
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [order.user.email], fail_silently=False)
+        return True
+    except Exception:
+        return False
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def stripe_webhook(request):
@@ -152,6 +175,7 @@ def stripe_webhook(request):
                 order.payment_status = "PAID"
                 order.status = Order.Status.CONFIRMED
                 order.save(update_fields=["payment_status", "status"])
+                send_order_confirmation_email(order)
     elif event["type"] == "payment_intent.payment_failed":
         Order.objects.filter(stripe_payment_intent_id=event["data"]["object"]["id"]).update(payment_status="FAILED")
     return Response({"received": True})

@@ -1,7 +1,10 @@
 from decimal import Decimal
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework.test import APITestCase
-from shop.models import Category, Product, Order
+from shop.models import Category, Product, Order, OrderItem
 
 
 class ShopApiTests(APITestCase):
@@ -33,3 +36,41 @@ class ShopApiTests(APITestCase):
         self.client.force_authenticate(admin)
         response = self.client.post("/api/products/", payload, format="json")
         self.assertEqual(response.status_code, 201)
+
+    @override_settings(EMAIL_HOST_USER="no-reply@webline.test")
+    @patch("shop.views.send_mail")
+    @patch("shop.views.stripe.Webhook.construct_event")
+    def test_payment_webhook_sends_order_confirmation_email(self, mock_construct_event, mock_send_mail):
+        self.user.email = "client@example.com"
+        self.user.save(update_fields=["email"])
+
+        order = Order.objects.create(
+            user=self.user,
+            subtotal=Decimal("25.00"),
+            shipping=Decimal("0.00"),
+            tax=Decimal("0.00"),
+            total=Decimal("25.00"),
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_name=self.product.name,
+            unit_price=self.product.price,
+            quantity=1,
+        )
+
+        mock_construct_event.return_value = {
+            "type": "payment_intent.succeeded",
+            "data": {"object": {"id": "pi_123", "metadata": {"order_id": str(order.id)}}},
+        }
+
+        response = self.client.post(
+            "/api/payments/webhook/",
+            data=b"{}",
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE="fake-signature",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_send_mail.assert_called_once()
+        self.assertIn(self.user.email, mock_send_mail.call_args[0][3])
