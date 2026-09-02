@@ -47,6 +47,16 @@ class ShopApiTests(APITestCase):
 
     @override_settings(EMAIL_HOST_USER="no-reply@webline.test")
     @patch("shop.views.send_mail")
+    def test_register_sends_email_verification_code(self, mock_send_mail):
+        payload = {"username": "otp_user", "email": "otp_user@example.com", "password": "strong-pass-123"}
+        response = self.client.post("/api/auth/register/", payload, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["code_sent"])
+        mock_send_mail.assert_called_once()
+        self.assertIn("otp_user@example.com", mock_send_mail.call_args[0][3])
+
+    @override_settings(EMAIL_HOST_USER="no-reply@webline.test")
+    @patch("shop.views.send_mail")
     @patch("shop.views.stripe.Webhook.construct_event")
     def test_payment_webhook_sends_order_confirmation_email(self, mock_construct_event, mock_send_mail):
         self.user.email = "client@example.com"

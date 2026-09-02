@@ -1,9 +1,11 @@
 import logging
+import random
 from decimal import Decimal
 
 import stripe
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F
@@ -25,7 +27,13 @@ class RegisterViewSet(viewsets.GenericViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        return Response({"id": user.id, "username": user.username, "email": user.email}, status=status.HTTP_201_CREATED)
+        code_sent = send_verification_code_email(user)
+        return Response({
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "code_sent": code_sent,
+        }, status=status.HTTP_201_CREATED)
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -138,6 +146,54 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 logger = logging.getLogger(__name__)
+
+
+def generate_verification_code():
+    return str(random.randint(100000, 999999))
+
+
+def send_verification_code_email(user):
+    if not user.email:
+        return False
+    code = generate_verification_code()
+    cache_key = f"email_verification:{user.email.lower()}"
+    cache.set(cache_key, code, timeout=600)
+    subject = "Votre code de vérification Webline"
+    message = (
+        f"Bonjour {user.username},\n\n"
+        f"Votre code de vérification est : {code}\n\n"
+        "Ce code expire dans 10 minutes.\n"
+        "Merci pour votre confiance."
+    )
+    try:
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+        return True
+    except Exception:
+        logger.exception("Échec de l'envoi du code de vérification pour %s", user.email)
+        return False
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def verify_email(request):
+    email = (request.data.get("email") or "").strip().lower()
+    code = str(request.data.get("code") or "").strip()
+    if not email or not code:
+        return Response({"detail": "Email et code requis."}, status=400)
+
+    stored_code = cache.get(f"email_verification:{email}")
+    if stored_code is None:
+        return Response({"detail": "Code invalide ou expiré."}, status=400)
+
+    if str(stored_code) != code:
+        return Response({"detail": "Code invalide."}, status=400)
+
+    user = User.objects.filter(email__iexact=email).first()
+    if user is None:
+        return Response({"detail": "Utilisateur introuvable."}, status=404)
+
+    cache.delete(f"email_verification:{email}")
+    return Response({"verified": True, "user_id": user.id, "email": user.email}, status=200)
 
 
 def send_order_confirmation_email(order):

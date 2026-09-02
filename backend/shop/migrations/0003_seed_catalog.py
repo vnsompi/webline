@@ -18,7 +18,7 @@ def seed_catalog(apps, schema_editor):
     Category = apps.get_model("shop", "Category")
     Product = apps.get_model("shop", "Product")
     categories = {}
-    for name in ["Skin Care", "Hair Care", "Body Care", "Makeup", "Sport", "Informatique"]:
+    for name in ["Skin Care", "Hair Care", "Body Care", "Makeup", "Sport", "Informatique", "Parfum d'interieur"]:
         category, _ = Category.objects.get_or_create(name=name, defaults={"slug": name.lower().replace(" ", "-")})
         categories[name] = category
     for name, slug, category, description, price, stock, rating, image_url in PRODUCTS:
